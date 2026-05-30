@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Car Racing Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body { margin:0; overflow:hidden; font-family:sans-serif; background:#000; }
+
+/* Mobile Controls */
+.controls {
+  position: fixed;
+  bottom: 20px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+.btn {
+  width: 70px;
+  height: 70px;
+  background: rgba(255,255,255,0.2);
+  border-radius: 50%;
+  text-align: center;
+  line-height: 70px;
+  font-size: 24px;
+  color: white;
+  user-select: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="controls">
+  <div>
+    <div class="btn" id="left">⬅</div>
+    <div class="btn" id="right">➡</div>
+  </div>
+  <div>
+    <div class="btn" id="acc">▲</div>
+    <div class="btn" id="brake">▼</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160/build/three.module.js";
+import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160/examples/jsm/loaders/GLTFLoader.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 1000);
+camera.position.set(0,5,10);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff,1);
+light.position.set(5,10,7);
+scene.add(light);
+
+const roadGeo = new THREE.PlaneGeometry(10,200);
+const roadMat = new THREE.MeshStandardMaterial({color:0x444444});
+const road = new THREE.Mesh(roadGeo, roadMat);
+road.rotation.x = -Math.PI/2;
+scene.add(road);
+
+const lineGeo = new THREE.PlaneGeometry(0.2,200);
+const lineMat = new THREE.MeshBasicMaterial({color:0xffffff});
+const centerLine = new THREE.Mesh(lineGeo, lineMat);
+centerLine.rotation.x = -Math.PI/2;
+centerLine.position.y = 0.01;
+scene.add(centerLine);
+
+function edgeStripe(x) {
+  const geo = new THREE.PlaneGeometry(0.5,200);
+  const mat = new THREE.MeshBasicMaterial({color:0xff0000});
+  const stripe = new THREE.Mesh(geo, mat);
+  stripe.rotation.x = -Math.PI/2;
+  stripe.position.set(x,0.01,0);
+  scene.add(stripe);
+}
+edgeStripe(-4.5);
+edgeStripe(4.5);
+
+function createBuilding(x,z){
+  const geo = new THREE.BoxGeometry(3,Math.random()*8+5,3);
+  const mat = new THREE.MeshStandardMaterial({color:0x888888});
+  const b = new THREE.Mesh(geo, mat);
+  b.position.set(x,geo.parameters.height/2,z);
+  scene.add(b);
+}
+for(let i=-100;i<100;i+=10){
+  createBuilding(-8,i);
+  createBuilding(8,i);
+}
+
+function streetLight(x,z){
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1,0.1,5),
+    new THREE.MeshStandardMaterial({color:0xaaaaaa})
+  );
+  pole.position.set(x,2.5,z);
+
+  const light = new THREE.PointLight(0xffffaa,1,10);
+  light.position.set(x,5,z);
+
+  scene.add(pole,light);
+}
+for(let i=-100;i<100;i+=15){
+  streetLight(-6,i);
+  streetLight(6,i);
+}
+
+function trafficLight(x,z){
+  const pole = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2,5,0.2),
+    new THREE.MeshStandardMaterial({color:0x333333})
+  );
+  pole.position.set(x,2.5,z);
+
+  const red = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3),
+    new THREE.MeshBasicMaterial({color:0xff0000})
+  );
+  red.position.set(x,4,z);
+
+  scene.add(pole,red);
+}
+trafficLight(3,-20);
+
+let car;
+const loader = new GLTFLoader();
+loader.load(
+  "https://threejs.org/examples/models/gltf/ferrari.glb",
+  (gltf)=>{
+    car = gltf.scene;
+    car.scale.set(0.01,0.01,0.01);
+    car.position.set(0,0,0);
+    scene.add(car);
+  }
+);
+
+let speed = 0;
+let left=false,right=false,acc=false,brake=false;
+
+document.getElementById("left").ontouchstart=()=>left=true;
+document.getElementById("left").ontouchend=()=>left=false;
+
+document.getElementById("right").ontouchstart=()=>right=true;
+document.getElementById("right").ontouchend=()=>right=false;
+
+document.getElementById("acc").ontouchstart=()=>acc=true;
+document.getElementById("acc").ontouchend=()=>acc=false;
+
+document.getElementById("brake").ontouchstart=()=>brake=true;
+document.getElementById("brake").ontouchend=()=>brake=false;
+
+window.addEventListener("keydown",(e)=>{
+  if(e.key==="ArrowLeft") left=true;
+  if(e.key==="ArrowRight") right=true;
+  if(e.key==="ArrowUp") acc=true;
+  if(e.key==="ArrowDown") brake=true;
+});
+window.addEventListener("keyup",(e)=>{
+  if(e.key==="ArrowLeft") left=false;
+  if(e.key==="ArrowRight") right=false;
+  if(e.key==="ArrowUp") acc=false;
+  if(e.key==="ArrowDown") brake=false;
+});
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  if(car){
+    if(acc) speed += 0.001;
+    if(brake) speed -= 0.002;
+    speed *= 0.98;
+
+    car.position.z -= speed * 50;
+
+    if(left) car.position.x -= 0.1;
+    if(right) car.position.x += 0.1;
+
+    camera.position.z = car.position.z + 10;
+    camera.position.x = car.position.x;
+    camera.lookAt(car.position);
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+
+</body>
+</html>
